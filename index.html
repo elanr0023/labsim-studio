@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LabSim Studio — Sanal Kimya ve Bilim Laboratuvarı</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Üst Araç Çubuğu -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">⚗️</div>
+        <div>
+          <h1>LabSim Studio</h1>
+          <span class="subtitle">İnteraktif Sanal Laboratuvar Ortamı</span>
+        </div>
+      </div>
+
+      <div class="toolbar-center">
+        <div class="mode-switch" role="group" aria-label="Etkileşim Modu">
+          <button id="btn-mode-interact" class="tool-btn active" data-mode="interact" title="Taşı, dök ve cihazlara yerleştir">
+            <span>✋</span> Etkileşim &amp; Dökme
+          </button>
+          <button id="btn-mode-pipette" class="tool-btn" data-mode="pipette" title="Seçili kimyasaldan damla veya mL ekle">
+            <span>💧</span> Pipet / Damlatma
+          </button>
+          <button id="btn-mode-stir" class="tool-btn" data-mode="stir" title="Cam baget ile kabı karıştır">
+            <span>🥢</span> Bagetle Karıştır
+          </button>
+        </div>
+
+        <div class="pour-amount-control" title="Dökme / Ekleme Miktarı">
+          <label for="pour-amount">Miktar:</label>
+          <select id="pour-amount">
+            <option value="1">1 mL / Damla</option>
+            <option value="5">5 mL</option>
+            <option value="25" selected>25 mL</option>
+            <option value="50">50 mL</option>
+            <option value="100">100 mL</option>
+            <option value="all">Tamamını Dök</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="toolbar-right">
+        <div class="env-badge" title="Ortam Sıcaklığı ve Çeker Ocak">
+          <span id="env-temp-label">🌡️ Ortam: 22.0 °C</span>
+          <button id="btn-fume-hood" class="pill-btn" title="Çeker Ocak Havalandırmasını Aç/Kapat">
+            💨 Çeker Ocak: <strong id="fume-status">Kapalı</strong>
+          </button>
+        </div>
+        <button id="btn-sound" class="icon-btn" title="Ses Efektlerini Aç/Kapat">🔊</button>
+        <button id="btn-guided" class="accent-btn" title="Rehberli Deney Senaryoları">📋 Deneyler</button>
+        <button id="btn-clear-bench" class="danger-btn" title="Tezgahı Temizle">🗑️ Tezgahı Temizle</button>
+      </div>
+    </header>
+
+    <!-- Ana 3 Sütunlu Alan -->
+    <main class="workspace">
+      <!-- Sol Panel: Malzemeler & Cihazlar Menüsü -->
+      <aside class="sidebar-left">
+        <div class="search-box">
+          <input type="text" id="inventory-search" placeholder="Malzeme, kimyasal veya cihaz ara..." autocomplete="off" />
+        </div>
+
+        <nav class="category-tabs" aria-label="Malzeme Kategorileri">
+          <button class="cat-tab active" data-cat="glassware">🧪 Camlar</button>
+          <button class="cat-tab" data-cat="chemicals">🧴 Kimyasallar</button>
+          <button class="cat-tab" data-cat="machines">⚙️ Makineler</button>
+          <button class="cat-tab" data-cat="sensors">📏 Ölçüm</button>
+        </nav>
+
+        <div id="inventory-list" class="inventory-list">
+          <!-- JS tarafından dinamik doldurulur -->
+        </div>
+
+        <div class="quick-help">
+          <strong>İpucu:</strong> Malzemeleri tezgaha sürükleyin veya tıklayarak ekleyin. Bir kabı başka bir kabın üzerine sürükleyerek sıvı/katı aktarabilirsiniz.
+        </div>
+      </aside>
+
+      <!-- Orta Alan: İnteraktif Laboratuvar Tezgahı -->
+      <section class="bench-container">
+        <!-- Güvenlik / Tepkime Uyarısı Banner -->
+        <div id="alert-banner" class="alert-banner hidden">
+          <span id="alert-icon">⚠️</span>
+          <span id="alert-text">Uyarı mesajı</span>
+          <button id="alert-close" aria-label="Kapat">✕</button>
+        </div>
+
+        <!-- Seçili Pipet Kimyasalı Göstergesi -->
+        <div id="pipette-hud" class="pipette-hud hidden">
+          <span>💧 Pipet Aktif: <strong id="pipette-chem-name">-</strong></span>
+          <span class="pipette-hint">Eklemek için tezgahtaki bir kaba tıklayın</span>
+          <button id="btn-exit-pipette" class="mini-btn">İptal</button>
+        </div>
+
+        <!-- Aktif Rehberli Deney Kartı -->
+        <div id="guided-hud" class="guided-hud hidden">
+          <div class="guided-hud-header">
+            <span id="guided-title">Deney Başlığı</span>
+            <button id="btn-close-guided" class="mini-btn">Kapat</button>
+          </div>
+          <ol id="guided-steps" class="guided-steps"></ol>
+        </div>
+
+        <!-- Yüksek DPI Canvas Laboratuvar Sahnesi -->
+        <canvas id="lab-canvas"></canvas>
+
+        <!-- Tezgah Alt Hızlı Kontrolleri -->
+        <div class="bench-footer">
+          <div class="bench-hint" id="bench-status">
+            Hazır — Sol menüden malzeme, kimyasal veya laboratuvar cihazı seçerek başlayın.
+          </div>
+          <div class="bench-actions">
+            <button id="btn-sample-setup" class="mini-btn" title="Örnek Asit-Baz Deneyi Kur">⚡ Hızlı Örnek Kur</button>
+            <button id="btn-empty-selected" class="mini-btn" title="Seçili kabı boşalt">🫧 Kabı Boşalt</button>
+            <button id="btn-delete-selected" class="mini-btn danger-text" title="Seçili öğeyi tezgahtan kaldır">✕ Öğeyi Sil</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sağ Panel: İnceleme, Cihaz Kontrolü & Lab Defteri -->
+      <aside class="sidebar-right">
+        <div class="panel-tabs">
+          <button class="panel-tab active" data-panel="inspector">🔍 İnceleme &amp; Kontrol</button>
+          <button class="panel-tab" data-panel="notebook">📓 Lab Defteri <span id="log-count" class="badge">0</span></button>
+        </div>
+
+        <!-- İnceleme ve Cihaz Kontrol Sekmesi -->
+        <div id="panel-inspector" class="panel-content active">
+          <div id="inspector-empty" class="empty-state">
+            <div class="empty-icon">🔬</div>
+            <p>Tezgah üzerindeki bir kabı veya laboratuvar cihazını seçerek detaylı ölçümleri ve kontrol düğmelerini görüntüleyin.</p>
+          </div>
+
+          <div id="inspector-details" class="inspector-details hidden">
+            <div class="insp-header">
+              <h2 id="insp-name">Öğe Adı</h2>
+              <span id="insp-type" class="type-chip">Kap</span>
+            </div>
+
+            <!-- Kap Ölçümleri -->
+            <div id="vessel-metrics" class="metrics-grid hidden">
+              <div class="metric-card">
+                <span class="metric-label">Hacim</span>
+                <strong id="m-volume" class="metric-value">0 / 250 mL</strong>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">Sıcaklık</span>
+                <strong id="m-temp" class="metric-value">22.0 °C</strong>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">pH Değeri</span>
+                <strong id="m-ph" class="metric-value">7.00</strong>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">Toplam Kütle</span>
+                <strong id="m-mass" class="metric-value">0.00 g</strong>
+              </div>
+            </div>
+
+            <!-- pH Renk Çubuğu -->
+            <div id="ph-bar-box" class="ph-bar-box hidden">
+              <div class="ph-scale">
+                <div id="ph-marker" class="ph-marker" style="left: 50%"></div>
+              </div>
+              <div class="ph-labels">
+                <span>0 (Asidik)</span>
+                <span>7 (Nötr)</span>
+                <span>14 (Bazik)</span>
+              </div>
+            </div>
+
+            <!-- Kap İçindekiler -->
+            <div id="vessel-contents-box" class="section-box hidden">
+              <h3>İçerik Bileşimi</h3>
+              <ul id="vessel-contents-list" class="contents-list"></ul>
+              <div id="vessel-precipitate" class="sub-info hidden"></div>
+              <div id="vessel-gas" class="sub-info hidden"></div>
+            </div>
+
+            <!-- Hızlı Kimyasal Ekleme (Seçili kaba doğrudan) -->
+            <div id="vessel-quick-actions" class="section-box hidden">
+              <h3>Hızlı İşlemler</h3>
+              <div class="quick-btn-row">
+                <button id="btn-pour-mode" class="mini-btn">🫗 Dökme Modu</button>
+                <button id="btn-stir-vessel" class="mini-btn">🌀 Karıştır</button>
+                <button id="btn-flame-sample" class="mini-btn">🔥 Alev Testi</button>
+              </div>
+            </div>
+
+            <!-- Cihaz Kontrolleri (Bunsen, Karıştırıcı, Terazi, Santrifüj, Spektrofotometre, Büret vb.) -->
+            <div id="machine-controls" class="section-box hidden">
+              <h3>Cihaz Kontrol Paneli</h3>
+              <div id="machine-controls-body"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lab Defteri & Tepkime Kayıtları -->
+        <div id="panel-notebook" class="panel-content">
+          <div class="notebook-header">
+            <h3>Gözlem &amp; Tepkime Günlüğü</h3>
+            <button id="btn-clear-log" class="mini-btn">Temizle</button>
+          </div>
+          <div id="notebook-entries" class="notebook-entries">
+            <div class="log-entry info">
+              <span class="log-time">Başlangıç</span>
+              <p>Sanal laboratuvar başlatıldı. Güvenlik gözlüğü ve önlük aktif.</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Rehberli Deneyler Modalı -->
+  <div id="experiments-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">📋 Rehberli Laboratuvar Deneyleri</h2>
+        <button id="btn-close-modal" class="icon-btn">✕</button>
+      </div>
+      <p class="modal-desc">Hazır bir deney seçerek gerekli malzemeleri tezgaha otomatik kurabilir ve adım adım yönergeleri takip edebilirsiniz.</p>
+      <div id="experiments-grid" class="experiments-grid"></div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/chemistry.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
